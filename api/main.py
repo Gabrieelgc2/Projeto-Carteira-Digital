@@ -1,33 +1,43 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from api.routers import (
+    carteira_router,
+    deposito_router,
+    saque_router,
+    conversao_router,
+    transferencia_router,
+)
+
+app = FastAPI(
+    title="Carteira Digital API",
+    description="API para gerenciar carteiras digitais e transações",
+    version="1.0.0"
+)
+
+# Configurar CORS
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+# Registrar routers
+app.include_router(carteira_router.router)
+app.include_router(deposito_router.router)
+app.include_router(saque_router.router)
+app.include_router(conversao_router.router)
+app.include_router(transferencia_router.router)
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(
-        title="Carteira Digital API",
-        version="1.0.0",
-        description="API educacional de carteira digital com SQL puro e FastAPI.",
-    )
-
-    @app.get("/", tags=["Health"])
-    def hello_world():
-        """Endpoint de teste - Hello World"""
-        return {
-            "message": "Hello World - Carteira Digital API",
-            "status": "running",
-            "version": "1.0.0"
-        }
-
-    # Importar routers
-    try:
-        from api.routers.all_routers_novo import router as all_routers
-        app.include_router(all_routers)
-    except Exception as e:
-        print(f"⚠️  Aviso: Não foi possível carregar routers: {e}")
-
-    return app
+@app.get("/", tags=["Health"])
+def root():
+    """Health check da API"""
+    return {"message": "Carteira Digital API está rodando! 🚀"}
 
 
-app = create_app()
-
-
-
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=8000)

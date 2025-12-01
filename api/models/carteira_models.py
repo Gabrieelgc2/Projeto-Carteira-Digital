@@ -17,7 +17,7 @@ class CarteiraCriada(BaseModel):
     status: str = Field(default="ativa", description="Status da carteira")
 
 
-class CarteiraInfo(BaseModel):
+class CarteiraInfo(BaseModel): # Pra que saber
     """Informações de uma carteira (sem chave privada)"""
     endereco_publico: str
     data_criacao: datetime
