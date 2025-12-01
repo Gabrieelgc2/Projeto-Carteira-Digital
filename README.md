@@ -248,81 +248,290 @@ Operações sensíveis (saque, transferência, conversão) requerem **chave priv
 
 
 
-### Criação do banco de dados(SQL WORKBENCH):
--- 
-1. Criação do Banco de Dados de Homologação CREATE DATABASE IF NOT EXISTS wallet_homolog CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+# 🗄️ Script de Criação do Banco de Dados
 
--- 
-2. Criação do Usuário Restrito para a API -- ATENÇÃO: Em um ambiente de produção real, a senha deve ser mais segura. CREATE USER IF NOT EXISTS 'wallet_api_homolog'@'%' IDENTIFIED BY 'api123';
+## 📋 Instruções
 
--- 
-3. Concessão de Privilégios DML (SELECT, INSERT, UPDATE, DELETE) GRANT SELECT, INSERT, UPDATE, DELETE ON wallet_homolog.* TO 'wallet_api_homolog'@'%';
-
--- 
-4. Aplicar as mudanças de privilégios FLUSH PRIVILEGES;
-
--- 
-5. Usar o banco de dados para a criação das tabelas USE wallet_homolog;
-
-## MINI-SPRINT 2: CARTEIRA, MOEDAS E SALDOS
-
--- 
-1. Tabela MOEDA CREATE TABLE IF NOT EXISTS MOEDA ( id INT AUTO_INCREMENT PRIMARY KEY, sigla VARCHAR(10) NOT NULL UNIQUE, -- Ex: BTC, USD nome VARCHAR(50) NOT NULL, tipo ENUM('CRYPTO', 'FIAT') NOT NULL, -- CRYPTO ou FIAT data_criacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP );
-
--- 
-2. Tabela CARTEIRA CREATE TABLE IF NOT EXISTS CARTEIRA ( id INT AUTO_INCREMENT PRIMARY KEY, endereco_publico VARCHAR(255) NOT NULL UNIQUE, -- Chave pública (endereço) hash_chave_privada VARCHAR(255) NOT NULL, -- Hash da chave privada (NUNCA a chave em texto puro) data_criacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP, status ENUM('ATIVA', 'BLOQUEADA') NOT NULL DEFAULT 'ATIVA' );
-
--- 
-3. Tabela SALDO_CARTEIRA CREATE TABLE IF NOT EXISTS SALDO_CARTEIRA ( id INT AUTO_INCREMENT PRIMARY KEY, carteira_id INT NOT NULL, moeda_id INT NOT NULL, saldo DECIMAL(20, 8) NOT NULL DEFAULT 0.00000000, -- Saldo com precisão para criptomoedas data_atualizacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-
-FOREIGN KEY (carteira_id) REFERENCES CARTEIRA(id),
-FOREIGN KEY (moeda_id) REFERENCES MOEDA(id),
-
-UNIQUE KEY uk_carteira_moeda (carteira_id, moeda_id)
-);
-
--- 
-4. População Inicial da Tabela MOEDA INSERT INTO MOEDA (sigla, nome, tipo) VALUES ('BTC', 'Bitcoin', 'CRYPTO'), ('ETH', 'Ethereum', 'CRYPTO'), ('SOL', 'Solana', 'CRYPTO'), ('USD', 'Dólar Americano', 'FIAT'), ('BRL', 'Real Brasileiro', 'FIAT') ON DUPLICATE KEY UPDATE nome=VALUES(nome);
-
- ## MINI-SPRINT 3: DEPÓSITOS E SAQUES
-
--- 
-1. Tabela DEPOSITO_SAQUE CREATE TABLE IF NOT EXISTS DEPOSITO_SAQUE ( id INT AUTO_INCREMENT PRIMARY KEY, carteira_id INT NOT NULL, moeda_id INT NOT NULL, tipo_movimentacao ENUM('DEPOSITO', 'SAQUE') NOT NULL, valor DECIMAL(20, 8) NOT NULL, -- Valor da operação (sem taxa) taxa DECIMAL(20, 8) NOT NULL DEFAULT 0.00000000, -- Taxa aplicada (0 para depósito) valor_liquido DECIMAL(20, 8) NOT NULL, -- Valor que realmente afeta o saldo data_movimentacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-
-FOREIGN KEY (carteira_id) REFERENCES CARTEIRA(id),
-FOREIGN KEY (moeda_id) REFERENCES MOEDA(id)
-);
-
-## MINI-SPRINT 4: CONVERSÃO ENTRE MOEDAS
-
--- 
-1. Tabela CONVERSAO CREATE TABLE IF NOT EXISTS CONVERSAO ( id INT AUTO_INCREMENT PRIMARY KEY, carteira_id INT NOT NULL, moeda_origem_id INT NOT NULL, moeda_destino_id INT NOT NULL,
-
-valor_origem DECIMAL(20, 8) NOT NULL, -- Valor debitado da moeda de origem
-taxa_conversao DECIMAL(20, 8) NOT NULL, -- Valor da taxa aplicada
-valor_destino_liquido DECIMAL(20, 8) NOT NULL, -- Valor creditado na moeda de destino
-
-cotacao_utilizada DECIMAL(20, 8) NOT NULL, -- Cotação obtida da API da Coinbase
-data_conversao TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-
-FOREIGN KEY (carteira_id) REFERENCES CARTEIRA(id),
-FOREIGN KEY (moeda_origem_id) REFERENCES MOEDA(id),
-FOREIGN KEY (moeda_destino_id) REFERENCES MOEDA(id)
-);
-
-## MINI-SPRINT 5: TRANSFERÊNCIA ENTRE CARTEIRAS
-
--- 
-1. Tabela TRANSFERENCIA CREATE TABLE IF NOT EXISTS TRANSFERENCIA ( id INT AUTO_INCREMENT PRIMARY KEY, carteira_origem_id INT NOT NULL, carteira_destino_id INT NOT NULL, moeda_id INT NOT NULL, -- A moeda que está sendo transferida
-
-valor_transferido DECIMAL(20, 8) NOT NULL, -- Valor que o usuário solicitou transferir
-taxa_transferencia DECIMAL(20, 8) NOT NULL, -- Valor da taxa debitada da origem
-valor_liquido_destino DECIMAL(20, 8) NOT NULL, -- Valor que a carteira destino recebe
-
-data_transferencia TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-
-FOREIGN KEY (carteira_origem_id) REFERENCES CARTEIRA(id),
-FOREIGN KEY (carteira_destino_id) REFERENCES CARTEIRA(id),
-FOREIGN KEY (moeda_id) REFERENCES MOEDA(id)
+1. Abra o **MySQL Workbench**
+2. Crie uma nova conexão ou use uma existente
+3. Copie e cole todo o script abaixo
+4. Execute (`Ctrl + Enter`)
 
 ---
+
+## 🚀 Script Completo
+
+### ⚠️ IMPORTANTE
+
+> Este script criará um novo banco de dados. Se já existe um banco anterior, ele será **DELETADO**.
+
+---
+
+````sql
+-- ============================================================================
+-- 🪙 PROJETO CARTEIRA DIGITAL - SCRIPT DE CRIAÇÃO
+-- ============================================================================
+-- Data: 2025-12-01
+-- Versão: 1.0
+-- ============================================================================
+
+-- ============================================================================
+-- 1️⃣ CONFIGURAÇÃO INICIAL - LIMPEZA E SEGURANÇA
+-- ============================================================================
+
+-- Remover banco anterior (se existir)
+DROP DATABASE IF EXISTS wallet_homolog;
+DROP USER IF EXISTS 'wallet_api_homolog'@'%';
+
+-- Confirmação de execução
+SELECT '✅ Banco de dados anterior removido' AS status;
+
+-- ============================================================================
+-- 2️⃣ CRIAÇÃO DO BANCO DE DADOS
+-- ============================================================================
+
+CREATE DATABASE IF NOT EXISTS wallet_homolog 
+CHARACTER SET utf8mb4 
+COLLATE utf8mb4_unicode_ci;
+
+SELECT '✅ Banco de dados "wallet_homolog" criado com sucesso!' AS status;
+
+-- ============================================================================
+-- 3️⃣ CRIAÇÃO DO USUÁRIO RESTRITO
+-- ============================================================================
+
+-- ⚠️ ATENÇÃO: Em produção, use uma senha mais segura!
+CREATE USER IF NOT EXISTS 'wallet_api_homolog'@'%' IDENTIFIED BY 'api123';
+
+SELECT '✅ Usuário "wallet_api_homolog" criado com sucesso!' AS status;
+
+-- ============================================================================
+-- 4️⃣ CONCESSÃO DE PRIVILÉGIOS
+-- ============================================================================
+
+-- Conceder apenas permissões DML (SELECT, INSERT, UPDATE, DELETE)
+GRANT SELECT, INSERT, UPDATE, DELETE ON wallet_homolog.* TO 'wallet_api_homolog'@'%';
+
+-- Aplicar as mudanças de privilégios imediatamente
+FLUSH PRIVILEGES;
+
+SELECT '✅ Privilégios concedidos ao usuário!' AS status;
+
+-- ============================================================================
+-- 5️⃣ SELECIONAR O BANCO DE DADOS
+-- ============================================================================
+
+USE wallet_homolog;
+
+SELECT '✅ Usando banco de dados: wallet_homolog' AS status;
+
+-- ============================================================================
+-- MINI-SPRINT 2: CARTEIRA, MOEDAS E SALDOS
+-- ============================================================================
+
+-- ============================================================================
+-- 📍 TABELA 1: MOEDA
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS MOEDA (
+    id INT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID único da moeda',
+    sigla VARCHAR(10) NOT NULL UNIQUE COMMENT 'Sigla: BTC, ETH, SOL, USD, BRL',
+    nome VARCHAR(50) NOT NULL COMMENT 'Nome completo: Bitcoin, Ethereum, etc',
+    tipo ENUM('CRYPTO', 'FIAT') NOT NULL DEFAULT 'FIAT' COMMENT 'Tipo: criptomoeda ou moeda fiduciária',
+    data_criacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT 'Data de criação',
+    
+    INDEX idx_sigla (sigla),
+    INDEX idx_tipo (tipo)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci 
+COMMENT='Tabela de moedas disponíveis no sistema';
+
+SELECT '✅ Tabela MOEDA criada com sucesso!' AS status;
+
+-- ============================================================================
+-- 📍 TABELA 2: CARTEIRA
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS CARTEIRA (
+    id INT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID único da carteira',
+    endereco_publico VARCHAR(255) NOT NULL UNIQUE COMMENT 'Endereço público (chave pública)',
+    hash_chave_privada VARCHAR(255) NOT NULL COMMENT 'Hash SHA256 da chave privada (NUNCA em claro)',
+    data_criacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT 'Data de criação da carteira',
+    status ENUM('ATIVA', 'BLOQUEADA') NOT NULL DEFAULT 'ATIVA' COMMENT 'Status da carteira',
+    
+    INDEX idx_endereco (endereco_publico),
+    INDEX idx_status (status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci 
+COMMENT='Tabela de carteiras digitais dos usuários';
+
+SELECT '✅ Tabela CARTEIRA criada com sucesso!' AS status;
+
+-- ============================================================================
+-- 📍 TABELA 3: SALDO_CARTEIRA
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS SALDO_CARTEIRA (
+    id INT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID único do saldo',
+    carteira_id INT NOT NULL COMMENT 'FK: referência para CARTEIRA',
+    moeda_id INT NOT NULL COMMENT 'FK: referência para MOEDA',
+    saldo DECIMAL(20, 8) NOT NULL DEFAULT 0.00000000 COMMENT 'Saldo com 8 casas decimais',
+    data_atualizacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT 'Última atualização do saldo',
+    
+    FOREIGN KEY (carteira_id) REFERENCES CARTEIRA(id) ON DELETE CASCADE,
+    FOREIGN KEY (moeda_id) REFERENCES MOEDA(id) ON DELETE RESTRICT,
+    UNIQUE KEY uk_carteira_moeda (carteira_id, moeda_id),
+    
+    INDEX idx_carteira (carteira_id),
+    INDEX idx_moeda (moeda_id),
+    INDEX idx_saldo (saldo)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci 
+COMMENT='Tabela de saldos por carteira e por moeda';
+
+SELECT '✅ Tabela SALDO_CARTEIRA criada com sucesso!' AS status;
+
+-- ============================================================================
+-- 🌱 POPULAÇÃO INICIAL: MOEDAS
+-- ============================================================================
+
+INSERT INTO MOEDA (sigla, nome, tipo) VALUES 
+('BTC', 'Bitcoin', 'CRYPTO'),
+('ETH', 'Ethereum', 'CRYPTO'),
+('SOL', 'Solana', 'CRYPTO'),
+('USD', 'Dólar Americano', 'FIAT'),
+('BRL', 'Real Brasileiro', 'FIAT')
+ON DUPLICATE KEY UPDATE 
+    nome=VALUES(nome), 
+    tipo=VALUES(tipo);
+
+SELECT '✅ Moedas iniciais inseridas!' AS status;
+SELECT COUNT(*) as 'Total de moedas' FROM MOEDA;
+
+-- ============================================================================
+-- MINI-SPRINT 3: DEPÓSITOS E SAQUES
+-- ============================================================================
+
+-- ============================================================================
+-- 📍 TABELA 4: DEPOSITO_SAQUE
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS DEPOSITO_SAQUE (
+    id INT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID único da transação',
+    carteira_id INT NOT NULL COMMENT 'FK: referência para CARTEIRA',
+    moeda_id INT NOT NULL COMMENT 'FK: referência para MOEDA',
+    tipo_movimentacao ENUM('DEPOSITO', 'SAQUE') NOT NULL COMMENT 'Tipo: DEPOSITO ou SAQUE',
+    valor DECIMAL(20, 8) NOT NULL COMMENT 'Valor da operação (sem taxa)',
+    taxa DECIMAL(20, 8) NOT NULL DEFAULT 0.00000000 COMMENT 'Taxa aplicada (0% para depósito, 1% para saque)',
+    valor_liquido DECIMAL(20, 8) NOT NULL COMMENT 'Valor que realmente afeta o saldo',
+    data_movimentacao TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT 'Data/hora da movimentação',
+    
+    FOREIGN KEY (carteira_id) REFERENCES CARTEIRA(id) ON DELETE CASCADE,
+    FOREIGN KEY (moeda_id) REFERENCES MOEDA(id) ON DELETE RESTRICT,
+    
+    INDEX idx_carteira (carteira_id),
+    INDEX idx_tipo (tipo_movimentacao),
+    INDEX idx_data (data_movimentacao)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci 
+COMMENT='Histórico de depósitos e saques';
+
+SELECT '✅ Tabela DEPOSITO_SAQUE criada com sucesso!' AS status;
+
+-- ============================================================================
+-- MINI-SPRINT 4: CONVERSÃO ENTRE MOEDAS
+-- ============================================================================
+
+-- ============================================================================
+-- 📍 TABELA 5: CONVERSAO
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS CONVERSAO (
+    id INT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID único da conversão',
+    carteira_id INT NOT NULL COMMENT 'FK: referência para CARTEIRA',
+    moeda_origem_id INT NOT NULL COMMENT 'FK: moeda de origem',
+    moeda_destino_id INT NOT NULL COMMENT 'FK: moeda de destino',
+    
+    valor_origem DECIMAL(20, 8) NOT NULL COMMENT 'Valor debitado da moeda de origem',
+    taxa_conversao DECIMAL(20, 8) NOT NULL COMMENT 'Valor da taxa aplicada (2%)',
+    valor_destino_liquido DECIMAL(20, 8) NOT NULL COMMENT 'Valor creditado na moeda de destino',
+    
+    cotacao_utilizada DECIMAL(20, 8) NOT NULL COMMENT 'Cotação obtida da API Coinbase',
+    data_conversao TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT 'Data/hora da conversão',
+    
+    FOREIGN KEY (carteira_id) REFERENCES CARTEIRA(id) ON DELETE CASCADE,
+    FOREIGN KEY (moeda_origem_id) REFERENCES MOEDA(id) ON DELETE RESTRICT,
+    FOREIGN KEY (moeda_destino_id) REFERENCES MOEDA(id) ON DELETE RESTRICT,
+    
+    INDEX idx_carteira (carteira_id),
+    INDEX idx_origem (moeda_origem_id),
+    INDEX idx_destino (moeda_destino_id),
+    INDEX idx_data (data_conversao)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci 
+COMMENT='Histórico de conversões entre moedas';
+
+SELECT '✅ Tabela CONVERSAO criada com sucesso!' AS status;
+
+-- ============================================================================
+-- MINI-SPRINT 5: TRANSFERÊNCIA ENTRE CARTEIRAS
+-- ============================================================================
+
+-- ============================================================================
+-- 📍 TABELA 6: TRANSFERENCIA
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS TRANSFERENCIA (
+    id INT AUTO_INCREMENT PRIMARY KEY COMMENT 'ID único da transferência',
+    carteira_origem_id INT NOT NULL COMMENT 'FK: carteira que envia',
+    carteira_destino_id INT NOT NULL COMMENT 'FK: carteira que recebe',
+    moeda_id INT NOT NULL COMMENT 'FK: moeda transferida',
+    
+    valor_transferido DECIMAL(20, 8) NOT NULL COMMENT 'Valor enviado (sem taxa)',
+    taxa_transferencia DECIMAL(20, 8) NOT NULL COMMENT 'Valor da taxa (0.5%)',
+    valor_liquido_destino DECIMAL(20, 8) NOT NULL COMMENT 'Valor creditado no destino',
+    
+    data_transferencia TIMESTAMP DEFAULT CURRENT_TIMESTAMP COMMENT 'Data/hora da transferência',
+    
+    FOREIGN KEY (carteira_origem_id) REFERENCES CARTEIRA(id) ON DELETE CASCADE,
+    FOREIGN KEY (carteira_destino_id) REFERENCES CARTEIRA(id) ON DELETE CASCADE,
+    FOREIGN KEY (moeda_id) REFERENCES MOEDA(id) ON DELETE RESTRICT,
+    
+    INDEX idx_origem (carteira_origem_id),
+    INDEX idx_destino (carteira_destino_id),
+    INDEX idx_moeda (moeda_id),
+    INDEX idx_data (data_transferencia)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci 
+COMMENT='Histórico de transferências entre carteiras';
+
+SELECT '✅ Tabela TRANSFERENCIA criada com sucesso!' AS status;
+
+-- ============================================================================
+-- ✅ FINALIZAÇÃO - VERIFICAÇÃO
+-- ============================================================================
+
+SELECT '
+╔════════════════════════════════════════════════════════════╗
+║                                                            ║
+║    ✅ BANCO DE DADOS CRIADO COM SUCESSO!                 ║
+║                                                            ║
+║    📊 Estatísticas:                                        ║
+║    ✓ Banco: wallet_homolog                                ║
+║    ✓ Usuário: wallet_api_homolog                          ║
+║    ✓ Tabelas: 6                                           ║
+║    ✓ Moedas: 5 (BTC, ETH, SOL, USD, BRL)                 ║
+║                                                            ║
+╚════════════════════════════════════════════════════════════╝
+' AS '🎉 SUCESSO!';
+
+-- Listar todas as tabelas criadas
+SELECT '📋 TABELAS CRIADAS:' AS info;
+SHOW TABLES;
+
+-- Listar todas as moedas
+SELECT '💰 MOEDAS DISPONÍVEIS:' AS info;
+SELECT id, sigla, nome, tipo FROM MOEDA;
+
+-- ============================================================================
+-- 🔐 VERIFICAR USUÁRIO E PRIVILÉGIOS
+-- ============================================================================
+
+SELECT 'user: wallet_api_homolog' AS '🔑 CREDENCIAIS DE ACESSO:',
+       'password: api123' AS info;
+       
+--
